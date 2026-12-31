@@ -1,0 +1,667 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Arcanos del Tablero — Roguelike de magos</title>
+<style>
+  :root{
+    --bg:#14101f; --panel:#211a33; --panel2:#2b2144; --ink:#f3ecff; --muted:#b9a8d9;
+    --gold:#f5c451; --accent:#8b5cf6; --good:#34d399; --bad:#fb7185; --line:#3d2f5e;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:radial-gradient(1000px 600px at 50% -10%,#35255e,var(--bg));color:var(--ink);min-height:100vh}
+  header{padding:16px 20px 4px;text-align:center}
+  h1{margin:0;font-size:clamp(22px,4vw,34px);letter-spacing:.5px}
+  h1 .gold{color:var(--gold)}
+  .sub{color:var(--muted);margin:4px 0 0;font-size:14px}
+  main{max-width:1080px;margin:14px auto 30px;padding:0 14px;display:grid;grid-template-columns:minmax(300px,560px) 1fr;gap:16px}
+  @media(max-width:820px){main{grid-template-columns:1fr}}
+  .card{background:linear-gradient(180deg,var(--panel2),var(--panel));border:1px solid var(--line);border-radius:16px;padding:14px;box-shadow:0 12px 30px rgba(0,0,0,.35)}
+  .stats{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px}
+  .stat{background:#171126;border:1px solid var(--line);border-radius:999px;padding:5px 11px;font-size:13px}
+  .stat b{color:var(--gold)}
+  #board{display:grid;grid-template-columns:repeat(10,1fr);gap:3px;aspect-ratio:1}
+  .cell{border-radius:7px;display:flex;align-items:center;justify-content:center;font-size:clamp(15px,3.4vw,26px);cursor:default;position:relative;user-select:none;min-height:0}
+  .cell.light{background:#4a3a73}.cell.dark{background:#33265a}
+  .cell.move{outline:3px solid #38bdf8;outline-offset:-3px;cursor:pointer}
+  .cell.attack{outline:3px solid var(--bad);outline-offset:-3px;cursor:pointer}
+  .cell .hp{position:absolute;bottom:1px;right:3px;font-size:10px;color:#fff;text-shadow:0 1px 2px #000}
+  .cell.buff{box-shadow:inset 0 0 0 2px var(--gold)}
+  #log{height:118px;overflow:auto;font-size:13px;color:var(--muted);background:#171126;border:1px solid var(--line);border-radius:10px;padding:8px 10px;margin-top:10px}
+  #log div{margin:2px 0}
+  button{background:var(--accent);color:#fff;border:0;border-radius:10px;padding:9px 14px;font-size:14px;cursor:pointer;font-weight:600}
+  button:hover{filter:brightness(1.12)} button:disabled{opacity:.45;cursor:not-allowed}
+  button.ghost{background:#171126;border:1px solid var(--line);color:var(--ink)}
+  button.gold{background:var(--gold);color:#241a05}
+  .row{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+  h2{margin:2px 0 10px;font-size:18px}
+  .mage{display:flex;gap:10px;align-items:center;background:#171126;border:1px solid var(--line);border-radius:12px;padding:9px 11px;margin-bottom:8px}
+  .mage .face{font-size:28px}
+  .mage .grow{flex:1}.mage small{color:var(--muted);display:block}
+  .mage.active{border-color:var(--gold)}
+  .map{display:flex;flex-direction:column-reverse;gap:10px;align-items:center;padding:6px 0}
+  .layer{display:flex;gap:14px;justify-content:center;flex-wrap:wrap}
+  .node{width:52px;height:52px;border-radius:50%;font-size:23px;display:flex;align-items:center;justify-content:center;background:#171126;border:2px solid var(--line);color:var(--ink);padding:0}
+  .node.avail{border-color:var(--gold);cursor:pointer;box-shadow:0 0 0 4px rgba(245,196,81,.18)}
+  .node.done{opacity:.35}.node.current{border-color:var(--good)}
+  .node.skipped{opacity:.16;filter:grayscale(1)}
+  .hidden{display:none!important}
+  .overlay{position:fixed;inset:0;background:rgba(8,5,16,.78);display:flex;align-items:center;justify-content:center;padding:16px;z-index:10}
+  .sheet{background:linear-gradient(180deg,var(--panel2),var(--panel));border:1px solid var(--line);border-radius:18px;max-width:760px;width:100%;max-height:92vh;overflow:auto;padding:20px}
+  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px}
+  .pick{background:#171126;border:1px solid var(--line);border-radius:14px;padding:14px;text-align:left;color:var(--ink);font-weight:400}
+  .pick:hover{border-color:var(--gold)}
+  .pick .face{font-size:36px}.pick b{display:block;margin:6px 0 2px;font-size:16px}
+  .pick small{color:var(--muted);line-height:1.35;display:block}
+  .center{text-align:center}.big{font-size:42px;margin:6px 0}
+  footer{text-align:center;color:var(--muted);font-size:12px;padding:0 14px 22px}
+  /* ===== Efectos vivos ===== */
+  body::before,body::after{content:"";position:fixed;border-radius:50%;filter:blur(70px);opacity:.5;pointer-events:none;z-index:0}
+  body::before{width:420px;height:420px;background:#6d28d9;top:-140px;left:-120px;animation:drift 14s ease-in-out infinite alternate}
+  body::after{width:380px;height:380px;background:#b45309;bottom:-160px;right:-100px;animation:drift 18s ease-in-out infinite alternate-reverse}
+  @keyframes drift{from{transform:translate(0,0) scale(1)}to{transform:translate(70px,50px) scale(1.15)}}
+  header,main,footer{position:relative;z-index:1}
+  #board{position:relative}
+  #board.shake{animation:shake .35s}
+  @keyframes shake{0%,100%{transform:translate(0,0)}25%{transform:translate(-6px,2px)}50%{transform:translate(5px,-2px)}75%{transform:translate(-3px,-1px)}}
+  .cell{transition:transform .12s, box-shadow .12s}
+  .cell.move:hover,.cell.attack:hover{transform:scale(1.08);z-index:2}
+  .cell.move{animation:pulseBlue 1.1s ease-in-out infinite}
+  .cell.attack{animation:pulseRed .8s ease-in-out infinite}
+  @keyframes pulseBlue{0%,100%{box-shadow:inset 0 0 0 0 rgba(56,189,248,.0)}50%{box-shadow:inset 0 0 18px 2px rgba(56,189,248,.55)}}
+  @keyframes pulseRed{0%,100%{box-shadow:inset 0 0 0 0 rgba(251,113,133,0)}50%{box-shadow:inset 0 0 18px 2px rgba(251,113,133,.65)}}
+  .cell.buff{animation:buffShine 1.6s ease-in-out infinite}
+  @keyframes buffShine{0%,100%{box-shadow:inset 0 0 0 2px var(--gold)}50%{box-shadow:inset 0 0 16px 3px rgba(245,196,81,.8)}}
+  .unit{display:inline-block;animation:bob 2.2s ease-in-out infinite;filter:drop-shadow(0 3px 3px rgba(0,0,0,.45))}
+  .unit.enemy{animation:bob 1.7s ease-in-out infinite reverse}
+  @keyframes bob{0%,100%{transform:translateY(0)}50%{transform:translateY(-3px)}}
+  .fx{position:absolute;pointer-events:none;z-index:5;font-weight:800;text-shadow:0 2px 4px #000;transform:translate(-50%,-50%)}
+  .fx.dmg{color:#fda4af;font-size:20px;animation:floatUp .9s ease-out forwards}
+  .fx.heal{color:#6ee7b7;font-size:18px;animation:floatUp .9s ease-out forwards}
+  .fx.coin{color:var(--gold);font-size:16px;animation:floatUp 1s ease-out forwards}
+  .fx.spark{font-size:15px;animation:spark .75s ease-out forwards}
+  .fx.ring{width:14px;height:14px;border:3px solid var(--gold);border-radius:50%;animation:ring .6s ease-out forwards}
+  @keyframes floatUp{from{opacity:1;margin-top:0}to{opacity:0;margin-top:-46px}}
+  @keyframes spark{from{opacity:1;transform:translate(-50%,-50%) scale(.6)}to{opacity:0;transform:translate(calc(-50% + var(--dx)),calc(-50% + var(--dy))) scale(1.25) rotate(120deg)}}
+  @keyframes ring{from{opacity:.95;transform:translate(-50%,-50%) scale(.4)}to{opacity:0;transform:translate(-50%,-50%) scale(4.2)}}
+  .node.avail{animation:nodePulse 1.3s ease-in-out infinite}
+  @keyframes nodePulse{0%,100%{transform:scale(1)}50%{transform:scale(1.1)}}
+  .sheet{animation:popIn .28s ease-out}
+  @keyframes popIn{from{opacity:0;transform:scale(.94) translateY(8px)}to{opacity:1;transform:scale(1) translateY(0)}}
+  h1 .gold{text-shadow:0 0 18px rgba(245,196,81,.55)}
+</style>
+</head>
+<body>
+<header>
+  <h1>♞ Arcanos del <span class="gold">Tablero</span></h1>
+  <p class="sub">Roguelike táctico de magos · arena 10×10 · elige tu camino, recluta magos y evoluciona hasta caer</p>
+</header>
+
+<main>
+  <section class="card">
+    <div class="stats" id="stats"></div>
+    <div id="board" aria-label="Tablero de batalla 10 por 10"></div>
+    <div class="row">
+      <button id="specialBtn" class="gold">✨ Hechizo especial</button>
+      <button id="waitBtn" class="ghost">⏭️ Terminar turno</button>
+      <button id="mapBtn" class="ghost">🗺️ Ver mapa</button>
+      <button id="soundBtn" class="ghost">🔊 Sonido</button>
+    </div>
+    <div id="log"></div>
+  </section>
+
+  <aside class="card">
+    <h2>🧙 Tus magos</h2>
+    <div id="roster"></div>
+    <h2 style="margin-top:16px">📜 Cómo jugar</h2>
+    <p style="color:var(--muted);font-size:14px;line-height:1.55;margin:0">
+      Cada turno tienes dos acciones: moverte (casillas azules) y atacar (enemigos en rojo), en el orden que quieras.
+      Cada mago tiene su propio alcance de movimiento y de ataque, sin reglas de ajedrez.
+      Cuando uses ambas acciones o pulses «Terminar turno», los enemigos se mueven. Pisa casillas doradas para obtener buffos, evita las rocas 🪨
+      y derrota a todos para ganar monedas 🪙. En el mapa eliges tu ruta: batallas ⚔️, élites 💀, tiendas 🏪,
+      descanso 🌙 y eventos 🎲. Si tu mago cae, la partida termina y recibes tu puntaje.
+    </p>
+  </aside>
+</main>
+<footer>Prototipo hecho con HTML, CSS y JavaScript · listo para GitHub Pages</footer>
+
+<div id="overlay" class="overlay"><div class="sheet" id="sheet"></div></div>
+
+<script>
+"use strict";
+const N = 10;
+const MAGES = [
+  {id:"piro", face:"🔥", name:"Piromante", move:3, atk:3, desc:"Artillero de fuego: se mueve 3 casillas y ataca a distancia 3, dejando quemadura.", hp:26, dmg:7, cost:0, special:"Nova ígnea: daña a todos los enemigos cercanos."},
+  {id:"crio", face:"❄️", name:"Criomante", move:2, atk:4, desc:"Francotiradora de hielo: lenta, pero ataca desde muy lejos y congela enemigos.", hp:24, dmg:6, cost:90, special:"Ventisca: congela a todos los enemigos."},
+  {id:"electro", face:"⚡", name:"Electromante", move:5, atk:2, desc:"Velocista eléctrico: se mueve 5 casillas y entra y sale del peligro.", hp:22, dmg:6, cost:110, special:"Cadena de rayos: golpea hasta 3 enemigos."},
+  {id:"druida", face:"🌿", name:"Druida", move:3, atk:2, desc:"Tanque natural: mucha vida, se cura al derrotar enemigos y atraviesa obstáculos.", hp:32, dmg:5, cost:130, special:"Renacer verde: recupera mucha vida."},
+  {id:"crono", face:"⏳", name:"Cronomante", move:3, atk:2, desc:"Manipula el tiempo: daño alto cuerpo a cuerpo y turnos extra.", hp:25, dmg:8, cost:160, special:"Paradoja: recuperas tus acciones y juegas otra vez."}
+];
+const ENEMY_TYPES = [
+  {face:"👺", name:"Duende", hp:10, dmg:3, coins:14, xp:8},
+  {face:"🧌", name:"Trol", hp:20, dmg:5, coins:24, xp:14},
+  {face:"💀", name:"Esqueleto", hp:13, dmg:4, coins:18, xp:11},
+  {face:"🦇", name:"Murciélago", hp:8, dmg:3, coins:12, xp:7},
+  {face:"🐺", name:"Lobo oscuro", hp:15, dmg:5, coins:20, xp:12}
+];
+
+let S = null; // estado de la partida
+let pendingFx = [];
+let soundOn = true, audioCtx = null;
+function queueFx(type, x, y, text){ pendingFx.push({type, x, y, text}); }
+function playFx(){
+  if(!pendingFx.length) return;
+  const board = document.getElementById("board");
+  const rect = board.getBoundingClientRect();
+  const cw = rect.width / N, ch = rect.height / N;
+  for(const f of pendingFx){
+    const cx = (f.x + .5) * cw, cy = (f.y + .5) * ch;
+    if(f.type === "burst"){
+      for(let i = 0; i < 10; i++){
+        const sp = document.createElement("span");
+        sp.className = "fx spark"; sp.textContent = ["✨","⭐","💫"][i % 3];
+        sp.style.left = cx + "px"; sp.style.top = cy + "px";
+        const ang = (Math.PI * 2 * i) / 10, dist = 34 + Math.random() * 26;
+        sp.style.setProperty("--dx", Math.cos(ang) * dist + "px");
+        sp.style.setProperty("--dy", Math.sin(ang) * dist + "px");
+        board.appendChild(sp); setTimeout(() => sp.remove(), 800);
+      }
+      continue;
+    }
+    const el = document.createElement("span");
+    el.className = "fx " + f.type; el.textContent = f.text || "";
+    el.style.left = cx + "px"; el.style.top = cy + "px";
+    board.appendChild(el); setTimeout(() => el.remove(), 1000);
+  }
+  pendingFx = [];
+}
+function shakeBoard(){
+  const board = document.getElementById("board");
+  board.classList.remove("shake"); void board.offsetWidth; board.classList.add("shake");
+}
+function beep(freq, dur, type, vol){
+  if(!soundOn) return;
+  try{
+    audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+    const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+    o.type = type || "sine"; o.frequency.value = freq;
+    g.gain.setValueAtTime(vol || .06, audioCtx.currentTime);
+    g.gain.exponentialRampToValueAtTime(.001, audioCtx.currentTime + (dur || .12));
+    o.connect(g).connect(audioCtx.destination); o.start(); o.stop(audioCtx.currentTime + (dur || .12));
+  }catch(e){}
+}
+const sfx = {
+  hit(){ beep(220, .1, "square", .05); },
+  kill(){ beep(520, .12, "triangle", .07); setTimeout(() => beep(780, .16, "triangle", .07), 80); },
+  coin(){ beep(990, .09, "sine", .05); },
+  hurt(){ beep(140, .18, "sawtooth", .05); },
+  buff(){ beep(660, .12, "sine", .06); setTimeout(() => beep(880, .14, "sine", .06), 90); },
+  level(){ [523,659,784,1046].forEach((f,i) => setTimeout(() => beep(f, .16, "triangle", .07), i * 95)); }
+};
+
+function freshState(startMage){
+  return {
+    coins: 40, score: 0, kills: 0, depth: 0,
+    roster: MAGES.map(m => ({...m, owned: m.id === startMage, level: 1, xp: 0, hpNow: m.hp, evo: []})),
+    activeId: startMage,
+    map: genMap(), mapDepth: 0, currentNode: null, battle: null, over: false
+  };
+}
+function activeMage(){ return S.roster.find(m => m.id === S.activeId); }
+function maxHp(m){ return m.hp + (m.level - 1) * 4; }
+function dmgOf(m){ return m.dmg + Math.floor((m.level - 1) * 1.2) + (S.battle ? S.battle.buffDmg : 0); }
+
+function genMap(){
+  const layers = [];
+  const kinds = ["battle","battle","battle","elite","shop","rest","event"];
+  for(let d = 0; d < 8; d++){
+    const count = d === 7 ? 1 : 2 + Math.floor(Math.random() * 2);
+    const layer = [];
+    for(let i = 0; i < count; i++){
+      let kind = d === 7 ? "boss" : d === 0 ? "battle" : kinds[Math.floor(Math.random() * kinds.length)];
+      layer.push({id: d + "-" + i, depth: d, kind, done: false});
+    }
+    layers.push(layer);
+  }
+  return layers;
+}
+const NODE_ICON = {battle:"⚔️", elite:"💀", shop:"🏪", rest:"🌙", event:"🎲", boss:"👑"};
+const NODE_NAME = {battle:"Batalla", elite:"Élite", shop:"Tienda", rest:"Descanso", event:"Evento", boss:"Jefe final"};
+
+function log(msg){
+  const el = document.getElementById("log");
+  const d = document.createElement("div"); d.textContent = msg;
+  el.prepend(d);
+  while(el.children.length > 40) el.lastChild.remove();
+}
+
+function startBattle(node){
+  S.currentNode = node;
+  const depth = node.depth;
+  const elite = node.kind === "elite", boss = node.kind === "boss";
+  const count = boss ? 5 : elite ? 4 + Math.floor(depth/2) : 3 + Math.floor(depth/2);
+  const obstacles = new Set(), buffs = new Map();
+  const key = (x,y) => x + "," + y;
+  while(obstacles.size < 7){
+    const x = Math.floor(Math.random()*N), y = 1 + Math.floor(Math.random()*(N-2));
+    if(!(x===4 && y===9)) obstacles.add(key(x,y));
+  }
+  const buffKinds = ["dmg","heal","coins","mana"];
+  while(buffs.size < 4){
+    const x = Math.floor(Math.random()*N), y = Math.floor(Math.random()*N);
+    const k = key(x,y);
+    if(!obstacles.has(k) && !(x===4 && y===9)) buffs.set(k, buffKinds[Math.floor(Math.random()*buffKinds.length)]);
+  }
+  const enemies = [];
+  for(let i = 0; i < count; i++){
+    let x, y, tries = 0;
+    do { x = Math.floor(Math.random()*N); y = Math.floor(Math.random()*4); tries++; }
+    while(tries < 60 && (obstacles.has(key(x,y)) || enemies.some(e => e.x===x && e.y===y)));
+    const base = ENEMY_TYPES[Math.floor(Math.random()*ENEMY_TYPES.length)];
+    const scale = 1 + depth * 0.22 + (elite ? 0.5 : 0) + (boss && i === 0 ? 1.6 : 0);
+    enemies.push({
+      face: boss && i === 0 ? "🐉" : base.face,
+      name: boss && i === 0 ? "Dragón del Tablero" : base.name,
+      x, y, hp: Math.round(base.hp * scale), maxHp: Math.round(base.hp * scale),
+      dmg: Math.round(base.dmg * (1 + depth * 0.12)), coins: Math.round(base.coins * scale),
+      xp: Math.round(base.xp * scale), frozen: 0, burn: 0
+    });
+  }
+  S.battle = {px:4, py:9, enemies, obstacles, buffs, buffDmg:0, mana:2, turn:1, node, moved:false, attacked:false};
+  hideOverlay();
+  log("⚔️ " + NODE_NAME[node.kind] + " (nivel " + (depth+1) + "): derrota a " + enemies.length + " enemigos.");
+  render();
+}
+
+function legalMoves(){
+  const b = S.battle, m = activeMage(), moves = [];
+  if(!b || S.over) return moves;
+  if(!b.attacked){
+    for(const e of b.enemies){
+      const d = Math.abs(e.x-b.px) + Math.abs(e.y-b.py);
+      if(d <= m.atk) moves.push({x:e.x, y:e.y, attack:true});
+    }
+  }
+  if(!b.moved){
+    const seen = new Map([[b.px+","+b.py, 0]]);
+    const queue = [[b.px, b.py, 0]];
+    while(queue.length){
+      const [x, y, d] = queue.shift();
+      if(d >= m.move) continue;
+      for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){
+        const nx = x+dx, ny = y+dy, k = nx+","+ny;
+        if(nx<0||ny<0||nx>=N||ny>=N||seen.has(k)) continue;
+        if(b.obstacles.has(k) && m.id !== "druida") continue;
+        if(b.enemies.some(e=>e.x===nx&&e.y===ny)) continue;
+        seen.set(k, d+1);
+        queue.push([nx, ny, d+1]);
+        if(!b.obstacles.has(k)) moves.push({x:nx, y:ny, attack:false});
+      }
+    }
+  }
+  return moves;
+}
+
+function gainXp(m, xp){
+  m.xp += xp;
+  while(m.xp >= m.level * 30){
+    m.xp -= m.level * 30; m.level++;
+    m.hpNow = Math.min(maxHp(m), m.hpNow + 8);
+    log("⬆️ ¡" + m.name + " subió al nivel " + m.level + "!");
+    if(S.battle) queueFx("burst", S.battle.px, S.battle.py, "");
+    sfx.level();
+    if(m.level === 3 || m.level === 6) m.evo.push("Evolución Nv." + m.level);
+    S.score += 50;
+  }
+}
+
+function killEnemy(e){
+  const b = S.battle, m = activeMage();
+  b.enemies = b.enemies.filter(x => x !== e);
+  queueFx("burst", e.x, e.y, "");
+  queueFx("coin", e.x, e.y, "+" + e.coins + "🪙");
+  sfx.kill();
+  S.coins += e.coins; S.kills++; S.score += 25 + e.xp;
+  log("💥 Derrotaste a " + e.name + " (+" + e.coins + "🪙, +" + e.xp + " XP).");
+  if(m.id === "druida") m.hpNow = Math.min(maxHp(m), m.hpNow + 3);
+  gainXp(m, e.xp);
+}
+
+function applyBuff(kind){
+  const m = activeMage(), b = S.battle;
+  if(kind === "dmg"){ b.buffDmg += 2; log("🔺 Buffo: +2 de daño en esta batalla."); }
+  if(kind === "heal"){ queueFx("heal", b.px, b.py, "+8❤️"); m.hpNow = Math.min(maxHp(m), m.hpNow + 8); log("💚 Buffo: recuperas 8 de vida."); }
+  if(kind === "coins"){ S.coins += 25; log("🪙 Buffo: +25 monedas."); }
+  if(kind === "mana"){ b.mana += 2; log("🔮 Buffo: +2 de maná."); }
+  S.score += 10;
+}
+
+function playerAct(x, y){
+  const b = S.battle, m = activeMage();
+  const enemy = b.enemies.find(e => e.x===x && e.y===y);
+  if(enemy){
+    if(b.attacked) return;
+    b.attacked = true;
+    enemy.hp -= dmgOf(m);
+    queueFx("dmg", enemy.x, enemy.y, "-" + dmgOf(m));
+    queueFx("ring", enemy.x, enemy.y, "");
+    sfx.hit();
+    log(m.face + " " + m.name + " ataca a " + enemy.name + " por " + dmgOf(m) + ".");
+    if(m.id === "piro") enemy.burn = 2;
+    if(m.id === "crio") enemy.frozen = 1;
+    if(enemy.hp <= 0) killEnemy(enemy);
+  } else {
+    if(b.moved) return;
+    b.moved = true;
+    b.px = x; b.py = y;
+    const k = x + "," + y;
+    if(b.buffs.has(k)){ queueFx("burst", x, y, ""); sfx.buff(); applyBuff(b.buffs.get(k)); b.buffs.delete(k); }
+  }
+  checkTurnEnd();
+}
+
+function checkTurnEnd(){
+  const b = S.battle;
+  if(!b.enemies.length) return winBattle();
+  if(b.moved && b.attacked) return afterPlayerTurn();
+  render();
+}
+
+function afterPlayerTurn(){
+  const b = S.battle;
+  if(!b.enemies.length) return winBattle();
+  enemyTurn();
+  if(S.over || !S.battle) return;
+  b.turn++; b.mana = Math.min(6, b.mana + 1);
+  b.moved = false; b.attacked = false;
+  render();
+}
+
+function enemyTurn(){
+  const b = S.battle, m = activeMage();
+  for(const e of [...b.enemies]){
+    if(e.burn > 0){ e.hp -= 3; e.burn--; log("🔥 " + e.name + " arde (-3)."); if(e.hp <= 0){ killEnemy(e); continue; } }
+    if(e.frozen > 0){ e.frozen--; log("❄️ " + e.name + " está congelado."); continue; }
+    const dist = Math.abs(e.x-b.px) + Math.abs(e.y-b.py);
+    if(dist === 1){
+      m.hpNow -= e.dmg;
+      queueFx("dmg", b.px, b.py, "-" + e.dmg);
+      shakeBoard(); sfx.hurt();
+      log("🩸 " + e.name + " te golpea por " + e.dmg + ". Vida: " + Math.max(0,m.hpNow) + "/" + maxHp(m));
+      if(m.hpNow <= 0) return gameOver();
+    } else {
+      // BFS: busca el camino más corto hasta una casilla junto al jugador,
+      // rodeando obstáculos y a otros enemigos.
+      const blocked = new Set(b.obstacles);
+      for(const o of b.enemies) if(o !== e) blocked.add(o.x + "," + o.y);
+      const prev = new Map([[e.x + "," + e.y, null]]);
+      const queue = [[e.x, e.y]];
+      let target = null;
+      while(queue.length && !target){
+        const [cx, cy] = queue.shift();
+        for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){
+          const nx = cx+dx, ny = cy+dy, k = nx + "," + ny;
+          if(nx<0||ny<0||nx>=N||ny>=N||prev.has(k)||blocked.has(k)) continue;
+          if(nx===b.px && ny===b.py) continue;
+          prev.set(k, cx + "," + cy);
+          if(Math.abs(nx-b.px) + Math.abs(ny-b.py) === 1){ target = k; break; }
+          queue.push([nx, ny]);
+        }
+      }
+      if(target){
+        let cur = target;
+        while(prev.get(cur) && prev.get(cur) !== e.x + "," + e.y) cur = prev.get(cur);
+        const [nx, ny] = cur.split(",").map(Number);
+        e.x = nx; e.y = ny;
+      }
+    }
+  }
+  if(!b.enemies.length) winBattle();
+}
+
+function winBattle(){
+  const node = S.battle.node;
+  node.done = true;
+  const bonus = 30 + node.depth * 12 + (node.kind==="elite" ? 50 : 0) + (node.kind==="boss" ? 200 : 0);
+  S.coins += bonus; S.score += 100 + node.depth * 40;
+  S.depth = Math.max(S.depth, node.depth + 1);
+  advanceMap(node);
+  log("🏆 ¡Victoria! Botín extra: +" + bonus + "🪙.");
+  S.battle = null;
+  if(node.kind === "boss") return victory();
+  showMap("¡Victoria! Elige tu siguiente camino:");
+  render();
+}
+
+function special(){
+  const b = S.battle, m = activeMage();
+  if(!b || b.mana < 3) return;
+  b.mana -= 3;
+  if(m.id === "piro"){
+    for(const e of [...b.enemies]) if(Math.abs(e.x-b.px)+Math.abs(e.y-b.py) <= 2){ e.hp -= dmgOf(m)+4; if(e.hp<=0) killEnemy(e); }
+    log("🌋 Nova ígnea desatada.");
+  } else if(m.id === "crio"){
+    b.enemies.forEach(e => e.frozen = Math.max(e.frozen, 1));
+    log("🌨️ Ventisca: todos los enemigos quedan congelados.");
+  } else if(m.id === "electro"){
+    [...b.enemies].slice(0,3).forEach(e => { e.hp -= dmgOf(m)+2; if(e.hp<=0) killEnemy(e); });
+    log("🌩️ Cadena de rayos.");
+  } else if(m.id === "druida"){
+    m.hpNow = Math.min(maxHp(m), m.hpNow + 14);
+    log("🌳 Renacer verde: +14 de vida.");
+  } else if(m.id === "crono"){
+    b.moved = false; b.attacked = false;
+    log("⏳ Paradoja temporal: recuperas tus acciones.");
+    render(); return;
+  }
+  b.attacked = true;
+  checkTurnEnd();
+}
+
+function render(){
+  const m = S ? activeMage() : null;
+  document.getElementById("stats").innerHTML = S ? `
+    <span class="stat">${m.face} <b>${m.name}</b> Nv.${m.level}</span>
+    <span class="stat">❤️ <b>${Math.max(0,m.hpNow)}/${maxHp(m)}</b></span>
+    <span class="stat">🪙 <b>${S.coins}</b></span>
+    <span class="stat">🔮 Maná <b>${S.battle ? S.battle.mana : "-"}</b></span>
+    <span class="stat">⭐ Puntaje <b>${S.score}</b></span>
+    <span class="stat">💀 Enemigos <b>${S.kills}</b></span>
+    ${S.battle ? `<span class="stat">👣 Mover <b>${S.battle.moved ? "✖" : "✔"}</b> · ⚔️ Atacar <b>${S.battle.attacked ? "✖" : "✔"}</b></span>` : ""}` : "";
+  const board = document.getElementById("board");
+  board.innerHTML = "";
+  const moves = legalMoves();
+  const moveMap = new Map(moves.map(v => [v.x+","+v.y, v]));
+  for(let y = 0; y < N; y++) for(let x = 0; x < N; x++){
+    const cell = document.createElement("div");
+    cell.className = "cell " + ((x+y)%2 ? "dark" : "light");
+    const k = x + "," + y, b = S && S.battle;
+    if(b){
+      if(b.obstacles.has(k)) cell.innerHTML = '<span class="unit">🪨</span>';
+      else if(b.buffs.has(k)){ cell.classList.add("buff"); cell.innerHTML = '<span class="unit">' + {dmg:"🔺",heal:"💚",coins:"🪙",mana:"🔮"}[b.buffs.get(k)] + "</span>"; }
+      const e = b.enemies.find(en => en.x===x && en.y===y);
+      if(e){ cell.innerHTML = '<span class="unit enemy">' + e.face + '</span><span class="hp">' + e.hp + "</span>"; cell.title = e.name; }
+      if(b.px===x && b.py===y){ cell.innerHTML = '<span class="unit">' + m.face + '</span><span class="hp">' + Math.max(0,m.hpNow) + "</span>"; }
+      const mv = moveMap.get(k);
+      if(mv){ cell.classList.add(mv.attack ? "attack" : "move"); cell.onclick = () => playerAct(x,y); }
+    }
+    board.appendChild(cell);
+  }
+  document.getElementById("roster").innerHTML = S ? S.roster.map(r => `
+    <div class="mage ${r.id===S.activeId ? "active" : ""}">
+      <span class="face">${r.face}</span>
+      <div class="grow"><b>${r.name}</b> ${r.owned ? "Nv." + r.level + " · ❤️ " + Math.max(0,r.hpNow) + "/" + maxHp(r) : ""}
+        <small>${r.owned ? r.special : r.desc}</small></div>
+      ${r.owned
+        ? (r.id===S.activeId ? "<span>⭐</span>" : `<button class="ghost" ${S.battle ? "disabled" : ""} onclick="switchMage('${r.id}')">Usar</button>`)
+        : `<button ${S.coins>=r.cost ? "" : "disabled"} onclick="buyMage('${r.id}')">${r.cost}🪙</button>`}
+    </div>`).join("") : "";
+  playFx();
+  document.getElementById("specialBtn").disabled = !(S && S.battle && S.battle.mana >= 3);
+  document.getElementById("waitBtn").disabled = !(S && S.battle);
+}
+function switchMage(id){ if(S.battle) return; S.activeId = id; log("🧙 Ahora juegas con " + activeMage().name + "."); render(); }
+function buyMage(id){
+  const r = S.roster.find(m => m.id === id);
+  if(S.coins < r.cost || r.owned) return;
+  S.coins -= r.cost; r.owned = true; S.score += 75;
+  log("🎉 ¡Reclutaste al " + r.name + "!");
+  render();
+}
+
+function showOverlay(html){ document.getElementById("sheet").innerHTML = html; document.getElementById("overlay").classList.remove("hidden"); }
+function hideOverlay(){ document.getElementById("overlay").classList.add("hidden"); }
+
+function availableNodes(){
+  // Solo se elige UN nodo por fila: al completarlo se avanza a la fila siguiente
+  // y los demás nodos de esa fila quedan descartados.
+  if(S.mapDepth >= S.map.length) return [];
+  return S.map[S.mapDepth].filter(n => !n.done && !n.skipped);
+}
+function advanceMap(completed){
+  for(const n of S.map[completed.depth]) if(n !== completed) n.skipped = true;
+  S.mapDepth = completed.depth + 1;
+}
+function showMap(title){
+  const avail = new Set(availableNodes().map(n => n.id));
+  showOverlay(`
+    <h2 class="center">🗺️ ${title || "Elige tu camino"}</h2>
+    <p class="center" style="color:var(--muted)">🪙 ${S.coins} · ⭐ ${S.score} · ❤️ ${Math.max(0,activeMage().hpNow)}/${maxHp(activeMage())} · Puedes cambiar de mago o reclutar en el panel lateral.</p>
+    <div class="map">
+      ${S.map.map(layer => `<div class="layer">${layer.map(n =>
+        `<button class="node ${n.done ? "done" : ""} ${n.skipped ? "skipped" : ""} ${avail.has(n.id) ? "avail" : ""}" title="${NODE_NAME[n.kind]}"
+          ${avail.has(n.id) ? `onclick="chooseNode('${n.id}')"` : "disabled"}>${NODE_ICON[n.kind]}</button>`).join("")}</div>`).join("")}
+    </div>
+    <p class="center" style="color:var(--muted);font-size:13px">⚔️ Batalla · 💀 Élite · 🏪 Tienda · 🌙 Descanso · 🎲 Evento · 👑 Jefe</p>`);
+}
+function chooseNode(id){
+  const node = S.map.flat().find(n => n.id === id);
+  if(node.kind === "shop") return showShop(node);
+  if(node.kind === "rest"){
+    node.done = true; advanceMap(node);
+    const m = activeMage();
+    const healed = Math.min(maxHp(m) - m.hpNow, Math.ceil(maxHp(m)*0.45));
+    m.hpNow += healed;
+    S.score += 30; log("🌙 Descansaste y recuperaste " + healed + " de vida.");
+    render();
+    return showResult("🌙", "Descanso junto a la fogata",
+      "Tu " + m.name + " duerme bajo las estrellas y amanece renovado.",
+      "+" + healed + " ❤️ de vida · +30 ⭐");
+  }
+  if(node.kind === "event"){
+    node.done = true; advanceMap(node);
+    const roll = Math.random();
+    let icon, title, story, effect;
+    if(roll < 0.4){
+      S.coins += 60; icon = "🧰"; title = "Cofre escondido";
+      story = "Entre las raíces de un árbol viejo encuentras un cofre polvoriento... ¡y está lleno de oro!";
+      effect = "+60 🪙 monedas";
+      log("🎲 Evento: cofre escondido (+60🪙).");
+    } else if(roll < 0.7){
+      gainXp(activeMage(), 25); icon = "🧙‍♂️"; title = "El sabio del camino";
+      story = "Un viejo sabio comparte contigo un secreto arcano antes de desaparecer entre la niebla.";
+      effect = "+25 XP para tu " + activeMage().name;
+      log("🎲 Evento: el sabio del camino (+25 XP).");
+    } else {
+      activeMage().hpNow = Math.max(1, activeMage().hpNow - 5); S.coins += 90;
+      icon = "🪤"; title = "Trampa con tesoro";
+      story = "¡Clic! Una trampa se activa y te hiere, pero el tesoro que protegía ahora es tuyo.";
+      effect = "-5 ❤️ de vida · +90 🪙 monedas";
+      log("🎲 Evento: trampa con tesoro (-5❤️, +90🪙).");
+    }
+    S.score += 40; render();
+    return showResult(icon, title, story, effect + " · +40 ⭐");
+  }
+  startBattle(node);
+}
+function showResult(icon, title, story, effect){
+  showOverlay(`<div class="center">
+    <div class="big">${icon}</div>
+    <h2>${title}</h2>
+    <p style="color:var(--muted);line-height:1.55">${story}</p>
+    <p style="font-size:18px"><b>${effect}</b></p>
+    <p style="color:var(--muted);font-size:13px">🪙 ${S.coins} · ⭐ ${S.score} · ❤️ ${Math.max(0,activeMage().hpNow)}/${maxHp(activeMage())}</p>
+    <button class="gold" onclick="showMap('Elige tu siguiente camino:')">Continuar 🗺️</button>
+  </div>`);
+}
+function showShop(node){
+  S.currentShop = node;
+  const items = [
+    {name:"Poción mayor", desc:"Recupera 14 de vida del mago activo.", cost:45, fn:"buyPotion()"},
+    {name:"Entrenamiento", desc:"+35 XP para el mago activo.", cost:55, fn:"buyTraining()"},
+    {name:"Amuleto de oro", desc:"+120 de puntaje al instante.", cost:70, fn:"buyAmulet()"}
+  ];
+  showOverlay(`
+    <h2 class="center">🏪 Tienda del camino</h2>
+    <p class="center" style="color:var(--muted)">Tienes 🪙 ${S.coins}. También puedes reclutar magos en el panel lateral.</p>
+    <div class="grid">${items.map(i => `
+      <button class="pick" ${S.coins>=i.cost ? "" : "disabled"} onclick="${i.fn}">
+        <b>${i.name} · ${i.cost}🪙</b><small>${i.desc}</small></button>`).join("")}
+    </div>
+    <div class="row" style="justify-content:center"><button class="gold" onclick="leaveShop('${node.id}')">Salir de la tienda</button></div>`);
+  render();
+}
+function buyPotion(){ if(S.coins<45) return; S.coins-=45; const m=activeMage(); m.hpNow=Math.min(maxHp(m),m.hpNow+14); log("🧪 Poción mayor usada."); showShop(S.currentShop); }
+function buyTraining(){ if(S.coins<55) return; S.coins-=55; gainXp(activeMage(),35); log("🏋️ Entrenamiento completado."); showShop(S.currentShop); }
+function buyAmulet(){ if(S.coins<70) return; S.coins-=70; S.score+=120; log("📿 Amuleto de oro: +120⭐."); showShop(S.currentShop); }
+function leaveShop(id){
+  const node = S.currentShop || S.map.flat().find(n => n.id === id);
+  if(node){ node.done = true; advanceMap(node); }
+  S.currentShop = null;
+  render(); showMap("Elige tu siguiente camino:");
+}
+
+function finalScore(win){
+  return S.score + S.kills * 10 + S.depth * 100 + (win ? 500 : 0) + Math.floor(S.coins / 2);
+}
+function gameOver(){
+  S.over = true;
+  showOverlay(`<div class="center"><div class="big">💀</div><h2>Tu mago ha caído</h2>
+    <p style="color:var(--muted)">Llegaste al nivel ${S.depth+1} del mapa, derrotaste ${S.kills} enemigos
+    y tu ${activeMage().name} alcanzó el nivel ${activeMage().level}.</p>
+    <p class="big">⭐ ${finalScore(false)}</p>
+    <button class="gold" onclick="chooseStart()">Jugar otra partida</button></div>`);
+  render();
+}
+function victory(){
+  S.over = true;
+  showOverlay(`<div class="center"><div class="big">👑</div><h2>¡Conquistaste el Tablero!</h2>
+    <p style="color:var(--muted)">Derrotaste al Dragón del Tablero con ${S.kills} enemigos vencidos en la travesía.</p>
+    <p class="big">⭐ ${finalScore(true)}</p>
+    <button class="gold" onclick="chooseStart()">Jugar otra partida</button></div>`);
+  render();
+}
+
+function chooseStart(){
+  showOverlay(`
+    <h2 class="center">🧙 Elige a tu primer mago</h2>
+    <p class="center" style="color:var(--muted)">Los demás podrás reclutarlos con monedas durante la partida y cambiar entre ellos fuera de batalla.</p>
+    <div class="grid">${MAGES.map(m => `
+      <button class="pick" onclick="newRun('${m.id}')">
+        <span class="face">${m.face}</span><b>${m.name}</b>
+        <small>${m.desc}</small>
+        <small>❤️ ${m.hp} · ⚔️ ${m.dmg} · 👣 ${m.move} · 🎯 ${m.atk}${m.cost ? " · Reclutar: " + m.cost + "🪙" : " · Inicial"}</small>
+      </button>`).join("")}
+    </div>`);
+}
+function newRun(id){
+  S = freshState(id);
+  document.getElementById("log").innerHTML = "";
+  log("🌟 Nueva partida con el " + activeMage().name + ". ¡Que el tablero te sea favorable!");
+  render();
+  showMap("Elige tu primer camino:");
+}
+
+document.getElementById("specialBtn").onclick = special;
+document.getElementById("waitBtn").onclick = () => { if(S && S.battle){ log("⏭️ Terminas tu turno."); afterPlayerTurn(); } };
+document.getElementById("soundBtn").onclick = (ev) => {
+  soundOn = !soundOn;
+  ev.target.textContent = soundOn ? "🔊 Sonido" : "🔇 Silencio";
+  if(soundOn) sfx.buff();
+};
+document.getElementById("mapBtn").onclick = () => { if(S && !S.battle) showMap(); else log("🗺️ Termina la batalla para volver al mapa."); };
+chooseStart();
+</script>
+</body>
+</html>
