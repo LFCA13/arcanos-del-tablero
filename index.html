@@ -21,8 +21,8 @@
   .stats{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px}
   .stat{background:#171126;border:1px solid var(--line);border-radius:999px;padding:5px 11px;font-size:13px}
   .stat b{color:var(--gold)}
-  #board{display:grid;grid-template-columns:repeat(10,1fr);gap:3px;aspect-ratio:1}
-  .cell{border-radius:7px;display:flex;align-items:center;justify-content:center;font-size:clamp(15px,3.4vw,26px);cursor:default;position:relative;user-select:none;min-height:0}
+  #board{display:grid;grid-template-columns:repeat(10,1fr);grid-template-rows:repeat(10,1fr);gap:3px;aspect-ratio:1}
+  .cell{border-radius:7px;display:flex;align-items:center;justify-content:center;font-size:clamp(15px,3.4vw,26px);cursor:default;position:relative;user-select:none;min-height:0;min-width:0;overflow:hidden}
   .cell.light{background:#4a3a73}.cell.dark{background:#33265a}
   .cell.move{outline:3px solid #38bdf8;outline-offset:-3px;cursor:pointer}
   .cell.attack{outline:3px solid var(--bad);outline-offset:-3px;cursor:pointer}
@@ -91,7 +91,7 @@
   @keyframes popIn{from{opacity:0;transform:scale(.94) translateY(8px)}to{opacity:1;transform:scale(1) translateY(0)}}
   h1 .gold{text-shadow:0 0 18px rgba(245,196,81,.55)}
   /* ===== Sprites y mapa ===== */
-  .sprite{width:86%;height:86%;display:block;margin:auto;filter:drop-shadow(0 4px 4px rgba(0,0,0,.5))}
+  .sprite{width:100%;height:100%;display:block;margin:auto;filter:drop-shadow(0 4px 4px rgba(0,0,0,.5))}
   .mage .face{width:46px;height:46px;flex:0 0 46px}
   .pick .face{display:block;width:76px;height:76px;margin:0 auto}
   .cell.light{background:linear-gradient(145deg,#54427f,#46356e)}
