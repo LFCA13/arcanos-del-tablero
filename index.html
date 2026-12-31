@@ -90,6 +90,25 @@
   .sheet{animation:popIn .28s ease-out}
   @keyframes popIn{from{opacity:0;transform:scale(.94) translateY(8px)}to{opacity:1;transform:scale(1) translateY(0)}}
   h1 .gold{text-shadow:0 0 18px rgba(245,196,81,.55)}
+  /* ===== Sprites y mapa ===== */
+  .sprite{width:86%;height:86%;display:block;margin:auto;filter:drop-shadow(0 4px 4px rgba(0,0,0,.5))}
+  .mage .face{width:46px;height:46px;flex:0 0 46px}
+  .pick .face{display:block;width:76px;height:76px;margin:0 auto}
+  .cell.light{background:linear-gradient(145deg,#54427f,#46356e)}
+  .cell.dark{background:linear-gradient(145deg,#382a5f,#2c2050)}
+  .mapwrap{position:relative;height:560px;border-radius:16px;overflow:hidden;border:1px solid var(--line);
+    background:
+      radial-gradient(300px 140px at 18% 88%, rgba(52,211,153,.28), transparent 70%),
+      radial-gradient(340px 170px at 84% 62%, rgba(245,196,81,.20), transparent 70%),
+      radial-gradient(380px 200px at 50% 8%, rgba(139,92,246,.35), transparent 70%),
+      linear-gradient(180deg,#241a3f 0%,#1d2b3a 38%,#17301f 72%,#12240f 100%)}
+  .mapwrap svg.paths{position:absolute;inset:0;width:100%;height:100%}
+  .mapwrap .deco{position:absolute;font-size:26px;opacity:.75;filter:drop-shadow(0 2px 3px rgba(0,0,0,.6));pointer-events:none}
+  .mapnode{position:absolute;transform:translate(-50%,-50%);text-align:center;z-index:2}
+  .mapnode .node{margin:0 auto;background:radial-gradient(circle at 35% 30%,#4b3577,#211637);box-shadow:0 6px 14px rgba(0,0,0,.5)}
+  .mapnode small{display:block;margin-top:3px;font-size:11px;color:#e9defc;text-shadow:0 1px 3px #000;font-weight:700}
+  .mapnode.avail .node{border-color:var(--gold);cursor:pointer;animation:nodePulse 1.3s ease-in-out infinite}
+  .mapnode.done{opacity:.45}.mapnode.skipped{opacity:.18;filter:grayscale(1)}
 </style>
 </head>
 <body>
@@ -138,12 +157,79 @@ const MAGES = [
   {id:"druida", face:"🌿", name:"Druida", move:3, atk:2, desc:"Tanque natural: mucha vida, se cura al derrotar enemigos y atraviesa obstáculos.", hp:32, dmg:5, cost:130, special:"Renacer verde: recupera mucha vida."},
   {id:"crono", face:"⏳", name:"Cronomante", move:3, atk:2, desc:"Manipula el tiempo: daño alto cuerpo a cuerpo y turnos extra.", hp:25, dmg:8, cost:160, special:"Paradoja: recuperas tus acciones y juegas otra vez."}
 ];
+
+const SPRITES = {
+  piro:{cloak:"#b91c1c",cloak2:"#7f1d1d",hat:"#991b1b",skin:"#f2c49b",orb:"#fb923c",symbol:"🔥",beard:"#e7e5e4"},
+  crio:{cloak:"#0369a1",cloak2:"#0c4a6e",hat:"#075985",skin:"#f6d7c3",orb:"#7dd3fc",symbol:"❄️",beard:"#e0f2fe"},
+  electro:{cloak:"#a16207",cloak2:"#713f12",hat:"#854d0e",skin:"#e8b88a",orb:"#fde047",symbol:"⚡",beard:"#fef3c7"},
+  druida:{cloak:"#15803d",cloak2:"#14532d",hat:"#166534",skin:"#d9a066",orb:"#4ade80",symbol:"🌿",beard:"#a16207"},
+  crono:{cloak:"#6d28d9",cloak2:"#4c1d95",hat:"#5b21b6",skin:"#f2c49b",orb:"#c4b5fd",symbol:"⏳",beard:"#ede9fe"}
+};
+function mageSprite(id){
+  const c = SPRITES[id] || SPRITES.piro;
+  return `<svg class="sprite" viewBox="0 0 100 100" aria-hidden="true">
+    <path d="M50 38 L78 92 Q50 100 22 92 Z" fill="${c.cloak}"/>
+    <path d="M50 38 L64 92 Q50 96 36 92 Z" fill="${c.cloak2}" opacity=".65"/>
+    <path d="M38 52 Q50 62 62 52 L58 74 Q50 80 42 74 Z" fill="${c.beard}"/>
+    <circle cx="50" cy="42" r="13" fill="${c.skin}"/>
+    <path d="M50 4 L66 34 Q50 27 34 34 Z" fill="${c.hat}"/>
+    <ellipse cx="50" cy="34" rx="21" ry="5" fill="${c.hat}"/>
+    <circle cx="45" cy="42" r="2" fill="#1f2937"/><circle cx="55" cy="42" r="2" fill="#1f2937"/>
+    <rect x="76" y="30" width="4" height="58" rx="2" fill="#92400e" transform="rotate(8 78 59)"/>
+    <circle cx="82" cy="24" r="10" fill="${c.orb}" opacity=".92"/>
+    <circle cx="82" cy="24" r="15" fill="${c.orb}" opacity=".25"/>
+    <text x="82" y="29" text-anchor="middle" font-size="12">${c.symbol}</text>
+    <path d="M30 88 Q50 94 70 88" stroke="${c.orb}" stroke-width="3" fill="none" opacity=".8"/>
+  </svg>`;
+}
+function enemySprite(kind){
+  const art = {
+    goblin:`<path d="M18 34 L4 22 L22 48 Z" fill="#65a30d"/><path d="M82 34 L96 22 L78 48 Z" fill="#65a30d"/>
+      <circle cx="50" cy="48" r="27" fill="#84cc16"/><circle cx="40" cy="44" r="4" fill="#7f1d1d"/><circle cx="60" cy="44" r="4" fill="#7f1d1d"/>
+      <path d="M36 62 Q50 72 64 62 L58 70 L50 64 L42 70 Z" fill="#365314"/>
+      <path d="M28 92 Q50 76 72 92 L72 98 L28 98 Z" fill="#3f3f46"/>`,
+    troll:`<circle cx="50" cy="46" r="30" fill="#78716c"/><path d="M24 30 Q50 8 76 30 L68 18 L56 28 L44 14 L34 28 Z" fill="#44403c"/>
+      <circle cx="39" cy="44" r="4" fill="#facc15"/><circle cx="61" cy="44" r="4" fill="#facc15"/>
+      <ellipse cx="50" cy="58" rx="9" ry="7" fill="#57534e"/>
+      <path d="M34 72 L42 64 L48 72 L56 64 L64 72" stroke="#e7e5e4" stroke-width="4" fill="none"/>
+      <path d="M18 98 Q24 76 50 76 Q76 76 82 98 Z" fill="#292524"/>`,
+    skeleton:`<ellipse cx="50" cy="44" rx="25" ry="28" fill="#e7e5e4"/>
+      <circle cx="40" cy="42" r="7" fill="#18181b"/><circle cx="60" cy="42" r="7" fill="#18181b"/>
+      <circle cx="40" cy="42" r="2.4" fill="#f43f5e"/><circle cx="60" cy="42" r="2.4" fill="#f43f5e"/>
+      <path d="M50 50 L45 60 L55 60 Z" fill="#18181b"/>
+      <path d="M36 70 L64 70 M40 70 L40 79 M50 70 L50 79 M60 70 L60 79" stroke="#a8a29e" stroke-width="3"/>
+      <path d="M30 98 L38 82 L62 82 L70 98 Z" fill="#27272a"/>`,
+    bat:`<path d="M48 44 Q22 18 4 34 Q16 40 12 54 Q26 50 34 62 Q42 54 48 56 Z" fill="#4c1d95"/>
+      <path d="M52 44 Q78 18 96 34 Q84 40 88 54 Q74 50 66 62 Q58 54 52 56 Z" fill="#4c1d95"/>
+      <ellipse cx="50" cy="56" rx="15" ry="19" fill="#6d28d9"/>
+      <path d="M40 40 L36 26 L47 36 Z M60 40 L64 26 L53 36 Z" fill="#5b21b6"/>
+      <circle cx="44" cy="52" r="3" fill="#fde047"/><circle cx="56" cy="52" r="3" fill="#fde047"/>
+      <path d="M43 64 L47 64 L45 71 Z M53 64 L57 64 L55 71 Z" fill="#fff"/>`,
+    wolf:`<path d="M28 30 L20 8 L42 22 Z M72 30 L80 8 L58 22 Z" fill="#334155"/>
+      <ellipse cx="50" cy="50" rx="29" ry="27" fill="#475569"/>
+      <path d="M34 62 Q50 92 66 62 Q58 54 42 54 Z" fill="#94a3b8"/>
+      <circle cx="39" cy="44" r="4" fill="#f59e0b"/><circle cx="61" cy="44" r="4" fill="#f59e0b"/>
+      <ellipse cx="50" cy="68" rx="7" ry="5" fill="#0f172a"/>
+      <path d="M38 76 L44 76 L41 84 Z M56 76 L62 76 L59 84 Z" fill="#fff"/>`,
+    dragon:`<path d="M46 40 Q16 8 2 30 Q18 34 14 52 Q30 46 40 58 Z" fill="#7f1d1d"/>
+      <path d="M54 40 Q84 8 98 30 Q82 34 86 52 Q70 46 60 58 Z" fill="#7f1d1d"/>
+      <path d="M34 34 L26 12 L44 26 Z M66 34 L74 12 L56 26 Z" fill="#f5c451"/>
+      <ellipse cx="50" cy="54" rx="24" ry="28" fill="#b91c1c"/>
+      <path d="M34 66 Q50 92 66 66 Q58 58 42 58 Z" fill="#fca5a5"/>
+      <circle cx="41" cy="46" r="4" fill="#fde047"/><circle cx="59" cy="46" r="4" fill="#fde047"/>
+      <circle cx="45" cy="66" r="2.6" fill="#450a0a"/><circle cx="55" cy="66" r="2.6" fill="#450a0a"/>
+      <path d="M38 76 L44 76 L41 85 Z M56 76 L62 76 L59 85 Z" fill="#fff"/>
+      <path d="M50 88 Q42 96 50 100 Q58 96 50 88" fill="#fb923c"/>`
+  };
+  return `<svg class="sprite" viewBox="0 0 100 100" aria-hidden="true">${art[kind] || art.goblin}</svg>`;
+}
+
 const ENEMY_TYPES = [
-  {face:"👺", name:"Duende", hp:10, dmg:3, coins:14, xp:8},
-  {face:"🧌", name:"Trol", hp:20, dmg:5, coins:24, xp:14},
-  {face:"💀", name:"Esqueleto", hp:13, dmg:4, coins:18, xp:11},
-  {face:"🦇", name:"Murciélago", hp:8, dmg:3, coins:12, xp:7},
-  {face:"🐺", name:"Lobo oscuro", hp:15, dmg:5, coins:20, xp:12}
+  {face:"👺", kind:"goblin", name:"Duende", hp:10, dmg:3, coins:14, xp:8},
+  {face:"🧌", kind:"troll", name:"Trol", hp:20, dmg:5, coins:24, xp:14},
+  {face:"💀", kind:"skeleton", name:"Esqueleto", hp:13, dmg:4, coins:18, xp:11},
+  {face:"🦇", kind:"bat", name:"Murciélago", hp:8, dmg:3, coins:12, xp:7},
+  {face:"🐺", kind:"wolf", name:"Lobo oscuro", hp:15, dmg:5, coins:20, xp:12}
 ];
 
 let S = null; // estado de la partida
@@ -261,7 +347,7 @@ function startBattle(node){
     const base = ENEMY_TYPES[Math.floor(Math.random()*ENEMY_TYPES.length)];
     const scale = 1 + depth * 0.22 + (elite ? 0.5 : 0) + (boss && i === 0 ? 1.6 : 0);
     enemies.push({
-      face: boss && i === 0 ? "🐉" : base.face,
+      face: boss && i === 0 ? "🐉" : base.face, kind: boss && i === 0 ? "dragon" : base.kind,
       name: boss && i === 0 ? "Dragón del Tablero" : base.name,
       x, y, hp: Math.round(base.hp * scale), maxHp: Math.round(base.hp * scale),
       dmg: Math.round(base.dmg * (1 + depth * 0.12)), coins: Math.round(base.coins * scale),
@@ -481,8 +567,8 @@ function render(){
       if(b.obstacles.has(k)) cell.innerHTML = '<span class="unit">🪨</span>';
       else if(b.buffs.has(k)){ cell.classList.add("buff"); cell.innerHTML = '<span class="unit">' + {dmg:"🔺",heal:"💚",coins:"🪙",mana:"🔮"}[b.buffs.get(k)] + "</span>"; }
       const e = b.enemies.find(en => en.x===x && en.y===y);
-      if(e){ cell.innerHTML = '<span class="unit enemy">' + e.face + '</span><span class="hp">' + e.hp + "</span>"; cell.title = e.name; }
-      if(b.px===x && b.py===y){ cell.innerHTML = '<span class="unit">' + m.face + '</span><span class="hp">' + Math.max(0,m.hpNow) + "</span>"; }
+      if(e){ cell.innerHTML = '<span class="unit enemy" style="display:block;width:92%;height:92%">' + enemySprite(e.kind) + '</span><span class="hp">' + e.hp + "</span>"; cell.title = e.name; }
+      if(b.px===x && b.py===y){ cell.innerHTML = '<span class="unit" style="display:block;width:92%;height:92%">' + mageSprite(m.id) + '</span><span class="hp">' + Math.max(0,m.hpNow) + "</span>"; }
       const mv = moveMap.get(k);
       if(mv){ cell.classList.add(mv.attack ? "attack" : "move"); cell.onclick = () => playerAct(x,y); }
     }
@@ -490,7 +576,7 @@ function render(){
   }
   document.getElementById("roster").innerHTML = S ? S.roster.map(r => `
     <div class="mage ${r.id===S.activeId ? "active" : ""}">
-      <span class="face">${r.face}</span>
+      <span class="face">${mageSprite(r.id)}</span>
       <div class="grow"><b>${r.name}</b> ${r.owned ? "Nv." + r.level + " · ❤️ " + Math.max(0,r.hpNow) + "/" + maxHp(r) : ""}
         <small>${r.owned ? r.special : r.desc}</small></div>
       ${r.owned
@@ -525,15 +611,45 @@ function advanceMap(completed){
 }
 function showMap(title){
   const avail = new Set(availableNodes().map(n => n.id));
+  const pos = new Map();
+  S.map.forEach((layer, d) => {
+    layer.forEach((n, i) => {
+      const x = layer.length === 1 ? 50 : 18 + (64 * i) / (layer.length - 1);
+      const y = 92 - d * 11.5;
+      pos.set(n.id, {x, y});
+    });
+  });
+  let paths = "";
+  for(let d = 0; d < S.map.length - 1; d++){
+    for(const n of S.map[d]){
+      const a = pos.get(n.id);
+      const next = [...S.map[d+1]].sort((p,q) => Math.abs(pos.get(p.id).x-a.x) - Math.abs(pos.get(q.id).x-a.x)).slice(0,2);
+      for(const m of next){
+        const b = pos.get(m.id);
+        const active = n.done && (avail.has(m.id) || m.done);
+        paths += `<path d="M ${a.x} ${a.y} Q ${(a.x+b.x)/2} ${(a.y+b.y)/2 - 2} ${b.x} ${b.y}" fill="none"
+          stroke="${active ? "#f5c451" : "rgba(233,222,252,.4)"}" stroke-width="${active ? .9 : .55}"
+          stroke-dasharray="1.6 1.4" stroke-linecap="round"/>`;
+      }
+    }
+  }
+  const deco = [["🏰",50,2],["⛰️",8,16],["🌲",90,24],["🌲",6,44],["🏔️",92,48],["🌳",10,70],["🌲",88,76],["🏕️",16,92],["🌊",72,88],["🦉",30,30],["🍄",66,58]]
+    .map(([e,x,y]) => `<span class="deco" style="left:${x}%;top:${y}%">${e}</span>`).join("");
+  const nodes = S.map.flat().map(n => {
+    const p = pos.get(n.id);
+    const cls = n.done ? "done" : n.skipped ? "skipped" : avail.has(n.id) ? "avail" : "";
+    return `<div class="mapnode ${cls}" style="left:${p.x}%;top:${p.y}%">
+      <button class="node" title="${NODE_NAME[n.kind]}" ${avail.has(n.id) ? `onclick="chooseNode('${n.id}')"` : "disabled"}>${NODE_ICON[n.kind]}</button>
+      <small>${NODE_NAME[n.kind]}</small></div>`;
+  }).join("");
   showOverlay(`
     <h2 class="center">🗺️ ${title || "Elige tu camino"}</h2>
     <p class="center" style="color:var(--muted)">🪙 ${S.coins} · ⭐ ${S.score} · ❤️ ${Math.max(0,activeMage().hpNow)}/${maxHp(activeMage())} · Puedes cambiar de mago o reclutar en el panel lateral.</p>
-    <div class="map">
-      ${S.map.map(layer => `<div class="layer">${layer.map(n =>
-        `<button class="node ${n.done ? "done" : ""} ${n.skipped ? "skipped" : ""} ${avail.has(n.id) ? "avail" : ""}" title="${NODE_NAME[n.kind]}"
-          ${avail.has(n.id) ? `onclick="chooseNode('${n.id}')"` : "disabled"}>${NODE_ICON[n.kind]}</button>`).join("")}</div>`).join("")}
+    <div class="mapwrap">
+      <svg class="paths" viewBox="0 0 100 100" preserveAspectRatio="none">${paths}</svg>
+      ${deco}${nodes}
     </div>
-    <p class="center" style="color:var(--muted);font-size:13px">⚔️ Batalla · 💀 Élite · 🏪 Tienda · 🌙 Descanso · 🎲 Evento · 👑 Jefe</p>`);
+    <p class="center" style="color:var(--muted);font-size:13px">Sigue el sendero dorado hasta el castillo del jefe 👑</p>`);
 }
 function chooseNode(id){
   const node = S.map.flat().find(n => n.id === id);
@@ -639,7 +755,7 @@ function chooseStart(){
     <p class="center" style="color:var(--muted)">Los demás podrás reclutarlos con monedas durante la partida y cambiar entre ellos fuera de batalla.</p>
     <div class="grid">${MAGES.map(m => `
       <button class="pick" onclick="newRun('${m.id}')">
-        <span class="face">${m.face}</span><b>${m.name}</b>
+        <span class="face">${mageSprite(m.id)}</span><b>${m.name}</b>
         <small>${m.desc}</small>
         <small>❤️ ${m.hp} · ⚔️ ${m.dmg} · 👣 ${m.move} · 🎯 ${m.atk}${m.cost ? " · Reclutar: " + m.cost + "🪙" : " · Inicial"}</small>
       </button>`).join("")}
